@@ -9,5 +9,5 @@ for project in App Cli; do
     -p:EnableCompressionInSingleFile=true -p:DebugType=none
 done
 rm -f dist/*.pdb   # native debug symbols from Skia and HarfBuzz
-cp README.md THIRD-PARTY-NOTICES.md dist/
+cp LICENSE README.md THIRD-PARTY-NOTICES.md dist/
 cp -r licenses dist/

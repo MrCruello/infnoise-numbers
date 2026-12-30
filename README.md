@@ -103,4 +103,8 @@ dotnet test tests/InfNoise.Tests
 `tests/reference` holds the C program that produced the upstream reference values. Set `INFNOISE_SCREENSHOTS`
 to a folder to have the tests save a picture of each tab.
 
-Third-party licences are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+## Licence
+
+This project's own code is under the [MIT licence](LICENSE). The components it includes keep their own
+licences, among them the LGPL 3.0 MP3 encoder. They are listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
