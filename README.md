@@ -6,8 +6,8 @@ command-line tool (`infnoise-cli.exe`).
 
 ![Integers tab](docs/integers.png)
 
-> **Status:** tested against a simulated stick, and against the upstream C code for the health check and
-> Keccak. It has not yet been confirmed on real hardware. Run the self-test first.
+> **Status:** the self-test has passed on a real stick on Windows. The automated tests use a simulated stick,
+> and compare the health check and Keccak with the upstream C code. Run the self-test on your own stick first.
 
 ## What it makes
 

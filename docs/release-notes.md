@@ -1,8 +1,9 @@
 Random numbers, passwords, keys, primes, white noise (WAV/FLAC/MP3) and printable one-time-pad booklets from an
 Infinite Noise TRNG USB stick, for 64-bit Windows.
 
-> **Beta: not yet confirmed on a real stick.** The tests use a simulated stick, and compare the health check
-> and Keccak with the upstream C code. Run the self-test before relying on the output.
+The self-test has passed on a real stick. Sticks and PCs vary, so run it on yours before relying on the output.
+
+New since 1.0.0-beta.1: white noise can be saved as FLAC.
 
 **To start**
 
