@@ -8,6 +8,7 @@ using InfNoise.Core.Device;
 using InfNoise.Core.Entropy;
 using InfNoise.Core.Generators;
 using InfNoise.Core.Otp;
+using InfNoise.Web;
 
 namespace InfNoise.Cli;
 
@@ -40,6 +41,9 @@ internal static class Program
                     [--groups 5] [--lines 10] [--paper a4|letter] [--booklet|--single]
                     [--reply-pair] [--one-sided] [--no-work-rows] [--no-reference]
           devices   List connected sticks
+          serve     --port 8080 [--public-url https://rng.example.com]
+                    Web page on this PC only, for use behind a reverse proxy. It has no sign-in.
+          service install|uninstall   The same as a Windows service. Takes the options of serve.
           selftest  Check the stick, timing and output
 
         Options for every generator:
@@ -65,11 +69,12 @@ internal static class Program
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancel.Cancel(); };
         try
         {
+            if (args[0] is "service") return ManageService(args, cancel.Token);
             return Run(args[0], new Options(args.Skip(1)), cancel.Token);
         }
         catch (SettingException e) { Console.Error.WriteLine("Error: " + e.Message); return 2; }
         catch (OperationCanceledException) { Console.Error.WriteLine("Cancelled."); return 130; }
-        catch (Exception e) when (e is NoiseException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is NoiseException or IOException or UnauthorizedAccessException or InvalidOperationException or System.ServiceProcess.TimeoutException)
         {
             Console.Error.WriteLine("Error: " + e.Message);
             return 1;
@@ -99,6 +104,14 @@ internal static class Program
                 if (sticks.Count == 0) throw new NoiseException("No Infinite Noise stick was found.");
                 foreach (var stick in sticks) Console.WriteLine(stick);
                 return 0;
+
+            case "serve":
+            {
+                var web = Web(o);
+                o.RejectUnused();
+                Serve(web, serial, demo, ct).GetAwaiter().GetResult();
+                return 0;
+            }
 
             case "selftest":
             {
@@ -164,6 +177,37 @@ internal static class Program
             else { File.WriteAllText(path, text, new UTF8Encoding(false)); Console.WriteLine(path); }
         }
         return 0;
+    }
+
+    private static WebSettings Web(Options o) => new(o.Int("port", WebSettings.DefaultPort), o.Text("public-url"));
+
+    private static async Task Serve(WebSettings web, string? serial, bool demo, CancellationToken ct)
+    {
+        using var host = new StickHost(demo, c => demo ? NoiseSession.OpenDemo() : NoiseSession.OpenStick(serial, ct: c), TimeSpan.FromSeconds(30));
+        await using var server = await WebServer.Start(web, host);
+        if (demo) Console.Error.WriteLine("WARNING: " + ResultWriter.DemoNote + ".");
+        Console.Error.WriteLine("There is no sign-in. Anyone who can reach this address can use it, so put it behind a reverse proxy that asks for one.");
+        Console.WriteLine($"Listening on {web.LocalUrl}{(web.PublicUrl is null ? "" : $" for {web.PublicUrl}")}. Press Ctrl+C to stop.");
+        await server.WaitForStop(ct);
+    }
+
+    private static int ManageService(string[] args, CancellationToken ct)
+    {
+        if (!OperatingSystem.IsWindows()) throw new SettingException("Services are only available on Windows.");
+        var o = new Options(args.Skip(2));
+        switch (args.ElementAtOrDefault(1))
+        {
+            case "install":
+                var (web, serial, demo) = (Web(o), o.Text("serial"), o.Flag("demo"));
+                o.RejectUnused();
+                Service.Install(web, serial, demo, ct).GetAwaiter().GetResult();
+                return 0;
+            case "uninstall":
+                o.RejectUnused();
+                Service.Uninstall();
+                return 0;
+            default: throw new SettingException("Use \"service install\" or \"service uninstall\".");
+        }
     }
 
     private static Report<double> Percent()

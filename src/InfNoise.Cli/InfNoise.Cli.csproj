@@ -9,5 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../InfNoise.Core/InfNoise.Core.csproj" />
+    <ProjectReference Include="../InfNoise.Web/InfNoise.Web.csproj" />
   </ItemGroup>
 </Project>

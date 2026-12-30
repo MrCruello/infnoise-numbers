@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/InfNoise.App/InfNoise.App.csproj" />
     <Project Path="src/InfNoise.Cli/InfNoise.Cli.csproj" />
+    <Project Path="src/InfNoise.Web/InfNoise.Web.csproj" />
     <Project Path="src/InfNoise.Core/InfNoise.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">

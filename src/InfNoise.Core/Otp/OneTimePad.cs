@@ -87,20 +87,15 @@ public static class PadFiles
         var written = new List<string>();
         try
         {
-            for (int pair = 1; pair <= pairs; pair++)
+            foreach (var (suffix, content) in Create(source, s, extension, progress, ct))
             {
-                using var pad = Pad.Create(source, s, progress, ct);
-                foreach (bool sender in new[] { true, false })
+                string file = stem + suffix;
+                using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write))
                 {
-                    byte[] content = extension == ".pdf" ? PadPrinter.Pdf(pad, sender, pair) : Encoding.UTF8.GetBytes(PadPrinter.Text(pad, sender, pair));
-                    string file = $"{stem}-{pair}-{(sender ? "OUT" : "IN")}{extension}";
-                    using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write))
-                    {
-                        written.Add(file);
-                        stream.Write(content);
-                    }
-                    Array.Clear(content);
+                    written.Add(file);
+                    stream.Write(content);
                 }
+                Array.Clear(content);
             }
             return written;
         }
@@ -108,6 +103,19 @@ public static class PadFiles
         {
             foreach (string f in written) File.Delete(f);
             throw;
+        }
+    }
+
+    /// <summary>Makes the same files in memory, named "-1-OUT.pdf" and so on. The caller should clear the content after use.</summary>
+    public static IEnumerable<(string Suffix, byte[] Content)> Create(IRandomSource source, PadSettings s, string extension,
+        IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        for (int pair = 1; pair <= (s.ReplyPair ? 2 : 1); pair++)
+        {
+            using var pad = Pad.Create(source, s, progress, ct);
+            foreach (bool sender in new[] { true, false })
+                yield return ($"-{pair}-{(sender ? "OUT" : "IN")}{extension}",
+                    extension == ".pdf" ? PadPrinter.Pdf(pad, sender, pair) : Encoding.UTF8.GetBytes(PadPrinter.Text(pad, sender, pair)));
         }
     }
 }

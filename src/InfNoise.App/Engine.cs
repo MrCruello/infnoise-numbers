@@ -24,10 +24,10 @@ public sealed class Engine(ID2xx? driver = null) : IDisposable
     public IReadOnlyList<StickInfo> List() => UsbStick.List(_driver);
 
     /// <summary>Opens the source if needed and runs the job. Must be called on the UI thread.</summary>
-    public async Task<T> Run<T>(Func<NoiseSession, CancellationToken, T> job)
+    public async Task<T> Run<T>(Func<NoiseSession, CancellationToken, T> job, CancellationToken ct = default)
     {
         if (Busy) throw new InvalidOperationException("Another job is running.");
-        using var cancel = _cancel = new CancellationTokenSource();
+        using var cancel = _cancel = CancellationTokenSource.CreateLinkedTokenSource(ct);
         Changed?.Invoke();
         try
         {

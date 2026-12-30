@@ -27,11 +27,12 @@ public abstract class Page : UserControl
         engine.Changed += () => { if (_go is not null) _go.IsEnabled = !engine.Busy; };
     }
 
-    protected void Layout(string title, string goLabel, Control settings, Control output)
+    protected void Layout(string title, string goLabel, Control settings, Control output, Control? below = null)
     {
         _go = Ui.Button("Go", goLabel, () => _ = Start(), primary: true);
         var left = Ui.Column(14, new TextBlock { Text = title, FontSize = 22, FontWeight = FontWeight.SemiBold }, settings,
             Ui.Row(_go, _cancel), _progress, _message);
+        if (below is not null) left.Children.Add(below);
         left.Margin = new Thickness(20, 16, 20, 16);
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("380,*") };
         grid.Children.Add(new ScrollViewer { Content = left });

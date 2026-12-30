@@ -7,6 +7,7 @@ using InfNoise.Core.Audio;
 using InfNoise.Core.Entropy;
 using InfNoise.Core.Generators;
 using InfNoise.Core.Otp;
+using InfNoise.Web;
 
 namespace InfNoise.App;
 
@@ -170,8 +171,16 @@ public sealed class DevicePage : Page
     private readonly ListBox _sticks = new() { Name = "Sticks", MinHeight = 60 };
     private readonly TextBox _report = new() { Name = "Report", IsReadOnly = true, AcceptsReturn = true, FontFamily = Ui.Mono, PlaceholderText = "The self-test report appears here." };
 
+    private readonly CheckBox _serve = Ui.Check("Serve", "Web interface");
+    private readonly NumericUpDown _port = Ui.Number("Port", WebSettings.DefaultPort, 1, 65535);
+    private readonly TextBox _publicUrl = new() { Name = "PublicUrl", Width = 300, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, PlaceholderText = "https://rng.example.com" };
+    private readonly TextBlock _serving = Ui.Note("", "Serving");
+    private WebServer? _server;
+    private Task _switching = Task.CompletedTask;
+
     public DevicePage(Engine engine) : base(engine)
     {
+        _serve.IsCheckedChanged += (_, _) => _ = Switch();
         _demo.IsCheckedChanged += (_, _) => { if (!engine.Busy) engine.Demo = _demo.On(); else _demo.IsChecked = engine.Demo; };
         _sticks.SelectionChanged += (_, _) =>
         {
@@ -196,7 +205,56 @@ public sealed class DevicePage : Page
         dock.Children.Add(_report);
         Layout("Device", "Run self-test", Ui.Column(12, Ui.Field("Connected sticks", _sticks), refresh,
             Ui.Note("The first stick that identifies itself is used automatically. Other gadgets share the same USB ID, so select one yourself only if you are sure it is an Infinite Noise stick."), _demo,
-            Ui.Note("The self-test checks USB timing, entropy and output, and takes under a minute.")), dock);
+            Ui.Note("The self-test checks USB timing, entropy and output, and takes under a minute.")), dock,
+            Ui.Column(12, _serve, Ui.Field("Port", _port), Ui.Field("Public address, if you use a reverse proxy", _publicUrl), _serving));
+        ShowServing();
+    }
+
+    public bool Serving => _server is not null || !_switching.IsCompleted;
+
+    /// <summary>Completes when the web interface has finished starting or stopping.</summary>
+    public Task Switched => _switching;
+
+    private Task Switch()
+    {
+        var before = _switching;
+        return _switching = Run();
+        async Task Run()
+        {
+            await before;
+            bool on = _serve.On();
+            if (on == (_server is not null)) return;
+            Say(null);
+            try
+            {
+                if (on) _server = await WebServer.Start(new WebSettings(_port.Int("Port"), _publicUrl.Text), new WebHost(Engine));
+                else
+                {
+                    var old = _server!;
+                    _server = null;
+                    await old.DisposeAsync();
+                }
+            }
+            catch (Exception e) when (e is SettingException or IOException or UnauthorizedAccessException)
+            {
+                Say(e.Message, error: true);
+                _serve.IsChecked = false;
+            }
+            ShowServing();
+        }
+    }
+
+    private void ShowServing()
+    {
+        _port.IsEnabled = _publicUrl.IsEnabled = _server is null;
+        _serving.Text = _server is null ? "Lets a browser use this app while the window is open. It has no sign-in and accepts connections from this PC only, so your reverse proxy must ask for a login."
+            : $"On at http://127.0.0.1:{_port.Int("Port")}. Anyone your reverse proxy lets through can use it.";
+    }
+
+    public async Task StopServing()
+    {
+        _serve.IsChecked = false;
+        await Switch();
     }
 
     /// <summary>Lists sticks. Called when the window opens and by the Refresh button.</summary>

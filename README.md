@@ -1,8 +1,8 @@
 # Infinite Noise Numbers
 
 A Windows app that turns an [Infinite Noise TRNG](https://github.com/waywardgeek/infnoise) USB stick into
-random numbers, keys, white noise and one-time pads. There is a window (`InfNoiseNumbers.exe`) and a
-command-line tool (`infnoise-cli.exe`).
+random numbers, keys, white noise and one-time pads. There is a window (`InfNoiseNumbers.exe`), a
+command-line tool (`infnoise-cli.exe`) and an optional [web interface](docs/web-interface.md).
 
 ![Integers tab](docs/integers.png)
 
@@ -16,7 +16,7 @@ command-line tool (`infnoise-cli.exe`).
 | Integers | Any range up to 4096 bits, optionally without repeats |
 | Decimals | Uniform, normal or exponential, with chosen decimal places |
 | Games | Dice (`3d6+2`), coins, cards, lottery draws |
-| Keys | Passwords, PINs, hex/Base64/binary bytes, UUIDs |
+| Keys | Passwords, Diceware passphrases, PINs, hex/Base64/binary bytes, UUIDs |
 | Primes | Primes and integers up to 4096 bits |
 | White noise | WAV, FLAC or MP3 of a chosen length |
 | One-time pad | Matching OUT and IN booklets, as PDF or text |
@@ -40,9 +40,31 @@ simulated and are marked as such in the window, in file names, in text files and
 A stick yields about 259,000 bits of entropy per second, so true random audio takes longer to make than to
 play: about 2 min 45 s for a minute of 44.1 kHz mono, and twice that for stereo. The app shows an estimate
 first. **Fast** mode stretches the entropy with Keccak. It sounds the same, but it is hardware-seeded rather
-than true random. WAV and FLAC keep the
-exact samples; MP3 is lossy. Random noise hardly compresses, so FLAC files are nearly as large as WAV, but
+than true random. WAV and FLAC keep the exact samples; MP3 is lossy. Random noise hardly compresses, so FLAC files are nearly as large as WAV, but
 they carry a checksum and have no 4 GB limit.
+
+## Diceware passphrases
+
+![Diceware passphrase](docs/diceware.png)
+
+The stick replaces the dice: every word is drawn evenly from a list, and repeats are allowed. Six words give
+about 78 bits of entropy.
+
+| Language | Code | Words | List |
+|---|---|---|---|
+| English | `en` | 7,776 | EFF large list |
+| French | `fr` | 7,776 | Made by Tango for Tails and Tor |
+| German | `de` | 7,776 | `diceware` project |
+| Portuguese (Brazil) | `pt-br` | 7,776 | `diceware` project |
+| Spanish | `es` | 8,192 | `diceware` project |
+| Italian | `it` | 8,192 | `diceware` project |
+| Catalan | `ca` | 8,192 | `diceware` project |
+
+For another language, use **Your own list** (`--wordlist`): a UTF-8 text file with one word per line, with or
+without dice numbers. Lists with repeated words or under 1,000 words are refused. So are separators that could
+make two different draws look the same, because the shown strength would then be too high.
+
+"Diceware" is a trademark of Arnold G. Reinhold, who invented the method. This app is not connected with him.
 
 ## One-time pads
 
@@ -67,14 +89,23 @@ Pads always use true entropy; Fast mode is not offered. The app makes pads and d
 ```
 infnoise-cli int --min 1 --max 49 --count 6 --unique --sort
 infnoise-cli password --length 24 --count 5
+infnoise-cli diceware --lang fr --words 7 --separator hyphen
 infnoise-cli prime --bits 2048 --hex
 infnoise-cli noise --length 00:01:00 --out noise.wav
 infnoise-cli otp --pages 50 --charset letters --out pad.pdf
 infnoise-cli selftest
+infnoise-cli serve --port 8080 --public-url https://rng.example.com
 ```
 
 Run `infnoise-cli --help` for every option. Exit codes: 0 success, 1 device or file error (or a failed
 self-test), 2 bad options, 130 cancelled.
+
+## Web interface
+
+The app can serve a web page on a port you choose, for use behind your own reverse proxy. It is off by default,
+listens on the PC itself only and **has no sign-in**, so the proxy must provide one. It can run from the window,
+from the command line or as a Windows service. See [the guide](docs/web-interface.md), which has examples for
+Caddy and nginx.
 
 ## How it works
 

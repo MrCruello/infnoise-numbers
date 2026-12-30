@@ -187,6 +187,55 @@ public sealed class WindowTests(HeadlessFixture fixture) : IClassFixture<Headles
     });
 
     [Fact]
+    public Task Web_interface_shares_the_windows_stick() => Ui(async () =>
+    {
+        var driver = new FakeD2xx();
+        var (w, engine) = Open(demo: false, driver);
+        var device = (DevicePage)Tab(w, 7);
+        int port;
+        using (var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0)) { l.Start(); port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port; }
+        Get<NumericUpDown>(device, "Port").Value = port;
+        Get<TextBox>(device, "PublicUrl").Text = "nonsense";
+        Get<CheckBox>(device, "Serve").IsChecked = true;
+        await device.Switched;
+        Assert.Contains("must look like", Message(device));
+        Assert.False(Get<CheckBox>(device, "Serve").IsChecked);
+
+        Get<TextBox>(device, "PublicUrl").Text = "https://rng.example.com";
+        Get<CheckBox>(device, "Serve").IsChecked = true;
+        await device.Switched;
+        Assert.Equal("", Message(device));
+        Assert.Contains($"127.0.0.1:{port}", Get<TextBlock>(device, "Serving").Text);
+
+        using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { BaseAddress = new Uri($"http://127.0.0.1:{port}/") };
+        http.DefaultRequestHeaders.Add("X-InfNoise", "1");
+        // While the window is busy, the web job waits its turn.
+        var list = (ListPage)Tab(w, 0);
+        Get<NumericUpDown>(list, "Count").Value = 20000;
+        var local = list.Start();
+        var web = Task.Run(async () =>
+        {
+            var r = await http.PostAsync("api/jobs", new StringContent("{\"command\":\"uuid\"}", System.Text.Encoding.UTF8, "application/json"));
+            string id = System.Text.Json.JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetString()!;
+            string state;
+            do state = await http.GetStringAsync("api/jobs/" + id); while (!state.Contains("done") && !state.Contains("failed"));
+            return await http.GetStringAsync($"api/jobs/{id}/result");
+        });
+        await local;
+        Assert.Equal(20000, list.Values.Count);
+        Assert.StartsWith("{\"demo\":false", await web);
+        Assert.False(engine.Busy);
+
+        bool closed = false;
+        w.Closed += (_, _) => closed = true;
+        w.Close();
+        for (int i = 0; i < 300 && !closed; i++) await Task.Delay(10);
+        Assert.True(closed);
+        Assert.False(driver.IsOpen);
+        await Assert.ThrowsAsync<HttpRequestException>(() => http.GetAsync("api/status"));
+    });
+
+    [Fact]
     public Task Cancel_and_closing_stop_a_long_job() => Ui(async () =>
     {
         var (w, engine) = Open(demo: true);

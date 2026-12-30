@@ -1,0 +1,56 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fff; --text: #1b1b1b; --soft: #5c5c5c; --line: #8a8a8a; --faint: #dcdcdc; --panel: #f4f5f5;
+  --accent: #0f6b6b; --on-accent: #fff; --error: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1c1d1d; --text: #f0f0f0; --soft: #b4b4b4; --line: #7d7d7d; --faint: #3a3b3b; --panel: #262828; --accent: #4db8b4; --on-accent: #06201f; --error: #ff9a8f; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 16px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+.banner { margin: 0; padding: 8px 20px; background: #f2b84b; color: #000; font-weight: 600; }
+.shell { flex: 1; display: grid; grid-template-columns: 168px minmax(0, 1fr); }
+a { color: var(--accent); }
+nav { padding: 16px 0; display: flex; flex-direction: column; }
+nav a { padding: 10px 20px; border-left: 3px solid transparent; color: var(--soft); text-decoration: none; }
+nav a:hover { color: var(--text); }
+nav a[aria-current] { border-color: var(--accent); color: var(--text); font-weight: 600; }
+section { padding: 18px 24px 24px; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 12px 40px; align-items: start; }
+h1 { grid-column: 1 / -1; margin: 0; font-size: 24px; font-weight: 600; text-wrap: balance; }
+form { display: grid; gap: 14px; }
+.fields { display: flex; flex-wrap: wrap; gap: 12px; }
+.field { display: grid; gap: 4px; flex: 1 1 140px; min-width: 0; }
+.field.wide { flex-basis: 100%; }
+label, .hint { font-size: 14px; color: var(--soft); }
+.hint { margin: 0; flex-basis: 100%; }
+.check { flex-basis: 100%; display: flex; gap: 10px; align-items: center; font-size: 16px; color: var(--text); min-height: 28px; }
+input, select, button { font: inherit; color: inherit; }
+input:not([type=checkbox]), select { width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+input[type=file] { padding: 5px; font-size: 14px; }
+input[type=checkbox] { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); flex: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+button { min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button.go { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.link { min-height: 0; padding: 4px; border: 0; background: none; color: var(--accent); text-decoration: underline; }
+progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.message { margin: 0; overflow-wrap: anywhere; }
+.message.error { color: var(--error); }
+.out { min-width: 0; display: grid; gap: 10px; }
+.out .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; min-height: 40px; }
+.out .bar span { font-size: 14px; color: var(--soft); }
+pre { margin: 0; padding: 12px 14px; min-height: 200px; max-height: 65vh; overflow: auto; background: var(--panel); border-radius: 4px; font: 16px/1.5 Consolas, "Cascadia Mono", ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+pre:empty::before { content: "Results appear here."; color: var(--soft); }
+.notes { max-width: 62ch; }
+.notes p { margin: 0 0 12px; }
+footer { border-top: 1px solid var(--faint); padding: 8px 20px; font-size: 14px; color: var(--soft); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 1000px) { section { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .shell { display: block; }
+  nav { flex-direction: row; overflow-x: auto; padding: 0 8px; border-bottom: 1px solid var(--faint); }
+  nav a { flex: none; padding: 12px; border-left: 0; border-bottom: 3px solid transparent; }
+  section { padding: 16px; }
+  pre { min-height: 120px; }
+}

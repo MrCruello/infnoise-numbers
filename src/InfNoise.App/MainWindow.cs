@@ -50,12 +50,13 @@ public sealed class MainWindow : Window
         Opened += (_, _) => device.Refresh();
         Closing += async (_, e) =>
         {
-            if (!engine.Busy) return;
-            // Let the job stop and tidy up its partial file before the window goes.
+            if (!engine.Busy && !device.Serving) return;
+            // Let the job stop and tidy up its partial file, and the web page close, before the window goes.
             e.Cancel = true;
             if (_closing) return;
             _closing = true;
             engine.Cancel();
+            await device.StopServing();
             while (engine.Busy) await Task.Delay(20);
             Close();
         };

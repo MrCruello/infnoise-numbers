@@ -22,6 +22,39 @@ jobs:
           dist/infnoise-cli.exe otp --demo --pages 8 --out pad.pdf
           dist/infnoise-cli.exe noise --demo --length 0:0:5 --out noise.mp3
           dist/infnoise-cli.exe noise --demo --length 0:0:5 --stereo --out noise.flac
+          dist/infnoise-cli.exe diceware --demo --lang fr --count 3
+      - name: Install, use and remove the Windows service
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Check($ok, $what) { if (-not $ok) { throw "FAILED: $what" }; "ok: $what" }
+          ./dist/infnoise-cli.exe service install --port 8123 --public-url https://example.com/rng --demo
+          Check ($LASTEXITCODE -eq 0) 'install'
+          $s = Get-CimInstance Win32_Service -Filter "Name='InfNoiseWeb'"
+          $s | Format-List State, StartMode, StartName, PathName
+          Check ($s.State -eq 'Running' -and $s.StartMode -eq 'Auto' -and $s.StartName -like '*LocalService') 'runs as LocalService'
+          ./dist/infnoise-cli.exe service install --port 8124 --demo
+          Check ($LASTEXITCODE -eq 2) 'a second install is refused'
+          $u = 'http://127.0.0.1:8123/api'; $h = @{ 'X-InfNoise' = '1' }
+          foreach ($body in '{"command":"diceware","options":{"lang":"de"}}', '{"command":"noise","options":{"length":"0:0:2","format":"mp3"}}') {
+            $id = (Invoke-RestMethod "$u/jobs" -Method Post -Headers $h -ContentType application/json -Body $body).id
+            do { $j = Invoke-RestMethod "$u/jobs/$id" } while ($j.state -in 'waiting', 'running')
+            Check ($j.state -eq 'done') "job $($j.error)"
+            $r = Invoke-WebRequest "$u/jobs/$id/result"
+            Check ($r.RawContentLength -gt 50) "result of $($r.RawContentLength) bytes"
+          }
+          Check (-not (Get-NetTCPConnection -LocalPort 8123 -State Listen | Where-Object LocalAddress -notin '127.0.0.1', '::1')) 'listens on this PC only'
+          ./dist/infnoise-cli.exe service uninstall
+          Check ($LASTEXITCODE -eq 0) 'uninstall'
+          Check (-not (Get-Service InfNoiseWeb -ErrorAction SilentlyContinue)) 'service gone'
+          Check (-not (Test-Path "$env:ProgramFiles/InfNoiseNumbers")) 'program folder gone'
+          # A port in use must not leave a broken service behind.
+          $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 8125); $l.Start()
+          ./dist/infnoise-cli.exe service install --port 8125 --demo
+          Check ($LASTEXITCODE -eq 1) 'install on a used port fails'
+          $l.Stop()
+          Check (-not (Get-Service InfNoiseWeb -ErrorAction SilentlyContinue)) 'and leaves nothing'
+          exit 0
       - uses: actions/upload-artifact@v4
         with:
           name: InfNoiseNumbers-win-x64
