@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text;
 using InfNoise.Core;
 using InfNoise.Core.Audio;
+using InfNoise.Core.Commands;
 using InfNoise.Core.Device;
 using InfNoise.Core.Entropy;
 using InfNoise.Core.Generators;
@@ -28,6 +29,8 @@ internal static class Program
           bytes     --length 32 --encoding hex|base64|binary   (with --out x.bin: raw bytes)
           password  --length 20 [--no-lower] [--no-upper] [--no-digits] [--no-symbols]
                     [--avoid-lookalikes] [--any-mix]
+          diceware  --words 6 --lang en|fr|de|es|it|pt-br|ca  or --wordlist my-list.txt
+                    [--separator space|hyphen|dot|none] [--capitalise]
           pin       --length 6
           uuid
           prime     --bits 256 [--integer] [--hex]
@@ -110,10 +113,7 @@ internal static class Program
             {
                 if (path is null) throw new SettingException("--out is required, ending in .wav, .flac or .mp3.");
                 var kind = Path.GetExtension(path).ToLowerInvariant() switch { ".mp3" => NoiseFormat.Mp3, ".flac" => NoiseFormat.Flac, ".wav" => NoiseFormat.Wav, _ => throw new SettingException("--out must end in .wav, .flac or .mp3.") };
-                var settings = new NoiseSettings(o.Time("length"), o.Int("rate", 44100), o.Flag("stereo") ? 2 : 1, o.Double("volume", 50) / 100,
-                    o.Choice("shape", NoiseShape.Uniform), kind, kind == NoiseFormat.Mp3 ? o.Int("kbps", 192) : 192);
-                bool fast = o.Flag("fast");
-                settings.Validate();
+                var (settings, fast) = Command.Noise(o, kind);
                 using var session = Open();
                 path = ResultWriter.OutputPath(path, demo);
                 if (!fast && !demo) Console.Error.WriteLine($"Estimated time: {WhiteNoise.Estimate(settings, session.EntropyBitsPerSecond):h\\:mm\\:ss}. Press Ctrl+C to cancel.");
@@ -127,12 +127,8 @@ internal static class Program
             case "otp":
             {
                 if (path is null) throw new SettingException("--out is required, ending in .pdf or .txt.");
-                bool single = o.Flag("single");
-                if (o.Flag("booklet") && single) throw new SettingException("Choose --booklet or --single, not both.");
-                var settings = new PadSettings(o.Int("pages", 50), o.Choice("charset", PadCharset.Letters), o.Int("groups", 5), o.Int("lines", 10),
-                    o.Choice("paper", PadPaper.A4), !single, !o.Flag("no-work-rows"), !o.Flag("no-reference"), o.Flag("reply-pair"), o.Flag("one-sided"));
+                var settings = Command.Pad(o);
                 if (o.Int("copies", 2) != 2) throw new SettingException("A pad always has two copies: one for each person.");
-                settings.Validate();
                 using var session = Open();
                 foreach (string file in PadFiles.Write(session.True, settings, path, null, ct)) Console.WriteLine(file);
                 Console.Error.WriteLine("Keep these files secret. Synced folders, backups and printer memory can keep copies, and deleting a file from an SSD may not erase it.");
@@ -142,7 +138,7 @@ internal static class Program
 
         int count = o.Int("count", 1);
         var format = o.Choice("format", TextFormat.Text);
-        Func<RandomReader, List<string>> generate = Generator(command, o, count);
+        Func<RandomReader, List<string>> generate = Command.List(command, o, count, WordList.LoadFile);
         bool raw = command == "bytes" && path is not null && Path.GetExtension(path).Equals(".bin", StringComparison.OrdinalIgnoreCase);
         int rawLength = raw ? o.Int("length", 32) : 0;
         using (var session = Open())
@@ -168,60 +164,6 @@ internal static class Program
             else { File.WriteAllText(path, text, new UTF8Encoding(false)); Console.WriteLine(path); }
         }
         return 0;
-    }
-
-    private static Func<RandomReader, List<string>> Generator(string command, Options o, int count)
-    {
-        switch (command)
-        {
-            case "int":
-            {
-                BigInteger min = o.Big("min", 1), max = o.Big("max", 100);
-                bool unique = o.Flag("unique"), sort = o.Flag("sort");
-                return r => [.. Numbers.Integers(r, min, max, count, unique, sort).Select(v => v.ToString(CultureInfo.InvariantCulture))];
-            }
-            case "decimal":
-            {
-                int places = o.Int("places", 6);
-                switch (o.Text("shape", "uniform").ToLowerInvariant())
-                {
-                    case "uniform": { decimal min = o.Decimal("min", 0), max = o.Decimal("max", 1); return r => Numbers.Decimals(r, min, max, places, count); }
-                    case "normal": { double mean = o.Double("mean", 0), sd = o.Double("sd", 1); return r => Numbers.Normal(r, mean, sd, places, count); }
-                    case "exponential": { double rate = o.Double("rate", 1); return r => Numbers.Exponential(r, rate, places, count); }
-                    default: throw new SettingException("--shape must be uniform, normal or exponential.");
-                }
-            }
-            case "dice": { string roll = o.Text("roll", "d6"); return r => Games.Dice(r, roll, count); }
-            case "coin": return r => Games.Coins(r, count);
-            case "cards": { int deal = o.Int("deal", 5); bool jokers = o.Flag("jokers"); return r => Games.Cards(r, deal, jokers, count); }
-            case "lottery":
-            {
-                Lottery game;
-                if (o.Text("game") is string id)
-                    game = Lottery.Presets.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
-                        ?? throw new SettingException($"--game must be one of: {string.Join(", ", Lottery.Presets.Select(p => p.Id))}.");
-                else game = new("custom", "Custom", o.Int("pick", 6), o.Int("pool", 49), o.Int("bonus", 0), o.Int("bonus-pool", 10));
-                return r => Games.Draw(r, game, count);
-            }
-            case "bytes": { int length = o.Int("length", 32); var encoding = o.Choice("encoding", ByteFormat.Hex); return r => Keys.Bytes(r, length, encoding, count); }
-            case "password":
-            {
-                var rules = new PasswordRules(o.Int("length", 20), !o.Flag("no-lower"), !o.Flag("no-upper"), !o.Flag("no-digits"), !o.Flag("no-symbols"),
-                    o.Flag("avoid-lookalikes"), !o.Flag("any-mix"));
-                return r => Keys.Passwords(r, rules, count);
-            }
-            case "pin": { int length = o.Int("length", 6); return r => Keys.Pins(r, length, count); }
-            case "uuid": return r => Keys.Uuids(r, count);
-            case "prime":
-            {
-                int bits = o.Int("bits", 256);
-                bool integer = o.Flag("integer"), hex = o.Flag("hex");
-                Numbers.CheckCount(count);
-                return r => [.. Enumerable.Range(0, count).Select(_ => integer ? Primes.Integer(r, bits) : Primes.Prime(r, bits))
-                    .Select(v => hex ? v.ToString("x", CultureInfo.InvariantCulture).TrimStart('0') : v.ToString(CultureInfo.InvariantCulture))];
-            }
-            default: throw new SettingException($"Unknown command \"{command}\". Run infnoise-cli --help.");
-        }
     }
 
     private static Report<double> Percent()

@@ -55,7 +55,7 @@ public sealed class WindowTests(HeadlessFixture fixture) : IClassFixture<Headles
     {
         var (w, _) = Open(demo: true);
         Assert.True(Get<Border>(w, "DemoBanner").IsVisible);
-        (int Tab, string? Choice, int Options)[] cases = [(0, null, 1), (1, "Shape", 3), (2, "Game", 4), (3, "Kind", 6), (4, "Kind", 2)];
+        (int Tab, string? Choice, int Options)[] cases = [(0, null, 1), (1, "Shape", 3), (2, "Game", 4), (3, "Kind", 7), (4, "Kind", 2)];
         foreach (var (tab, choice, options) in cases)
             for (int i = 0; i < options; i++)
             {
@@ -156,6 +156,37 @@ public sealed class WindowTests(HeadlessFixture fixture) : IClassFixture<Headles
     });
 
     [Fact]
+    public Task Diceware_uses_built_in_and_own_lists() => Ui(async () =>
+    {
+        var (w, _) = Open(demo: true);
+        var keys = (KeysPage)Tab(w, 3);
+        Get<ComboBox>(keys, "Kind").SelectedIndex = 1;
+        Assert.StartsWith("Strength: 77.5 bits", Get<TextBlock>(keys, "PhraseStrength").Text);
+        Get<ComboBox>(keys, "Language").SelectedIndex = 1;
+        Get<ComboBox>(keys, "Separator").SelectedIndex = 3;
+        await keys.Start();
+        Assert.Contains("capitalise each word", Message(keys));
+        Get<CheckBox>(keys, "Capitalise").IsChecked = true;
+        await keys.Start();
+        Assert.Equal("", Message(keys));
+        Assert.Matches("^([A-Z][a-z]+){6}$", Assert.Single(keys.Values));
+
+        Get<ComboBox>(keys, "Language").SelectedIndex = 7;
+        await keys.Start();
+        Assert.Contains("Choose a word list file", Message(keys));
+        string file = Path.Combine(_dir, "mine.txt");
+        File.WriteAllText(file, "one\ntwo");
+        keys.PickList = () => Task.FromResult<string?>(file);
+        await keys.ChooseList();
+        Assert.Contains("has 2 words", Message(keys));
+        File.WriteAllLines(file, Enumerable.Range(1000, 1000).Select(i => $"w{i}"));
+        await keys.ChooseList();
+        await keys.Start();
+        Assert.Matches("^(W1[0-9]{3}){6}$", Assert.Single(keys.Values));
+        w.Close();
+    });
+
+    [Fact]
     public Task Cancel_and_closing_stop_a_long_job() => Ui(async () =>
     {
         var (w, engine) = Open(demo: true);
@@ -209,6 +240,7 @@ public sealed class WindowTests(HeadlessFixture fixture) : IClassFixture<Headles
         {
             var page = Tab(w, i);
             if (i == 2) Get<ComboBox>(page, "Game").SelectedIndex = 3;
+            if (i == 3) Get<ComboBox>(page, "Kind").SelectedIndex = 1;
             if (i == 5) Get<ComboBox>(page, "Format").SelectedIndex = 1;
             if (i is not (5 or 6)) await page.Start();
             Save($"{i}.png");

@@ -89,29 +89,91 @@ public sealed class GamesPage : ListPage
 
 public sealed class KeysPage : ListPage
 {
-    private readonly ComboBox _kind = Ui.Choice("Kind", ["Password", "PIN", "Hex bytes", "Base64 bytes", "Binary bytes", "UUID"]);
+    private readonly ComboBox _kind = Ui.Choice("Kind", ["Password", "Diceware passphrase", "PIN", "Hex bytes", "Base64 bytes", "Binary bytes", "UUID"]);
     private readonly NumericUpDown _length = Ui.Number("Length", 20, 1, 1024), _pin = Ui.Number("PinLength", 6, 1, 64), _bytes = Ui.Number("ByteLength", 32, 1, 1 << 20);
     private readonly CheckBox _lower = Ui.Check("Lower", "Lower case (a–z)", true), _upper = Ui.Check("Upper", "Upper case (A–Z)", true), _digits = Ui.Check("Digits", "Digits (0–9)", true),
         _symbols = Ui.Check("Symbols", "Symbols (!#$…)", true), _lookalikes = Ui.Check("Lookalikes", "Avoid look-alikes (I l 1 O 0)"), _each = Ui.Check("Each", "Include every chosen kind", true);
-    private readonly TextBlock _strength = Ui.Note("", "Strength");
+    private readonly TextBlock _strength = Ui.Note("", "Strength"), _phraseStrength = Ui.Note("", "PhraseStrength"), _ownName = Ui.Note("No file chosen yet.", "OwnListName");
+    private readonly ComboBox _language = Ui.Choice("Language", [.. WordList.Languages.Select(l => l.Name), "Your own list…"]),
+        _separator = Ui.Choice("Separator", ["Space", "Hyphen (-)", "Dot (.)", "None"]);
+    private readonly NumericUpDown _words = Ui.Number("Words", 6, 1, PassphraseRules.MaxWords);
+    private readonly CheckBox _capitalise = Ui.Check("Capitalise", "Capitalise each word");
+    private readonly Dictionary<int, WordList> _lists = [];
+    private WordList? _own;
+
+    /// <summary>Asks for a word list file. Replaceable so tests don't open a dialog.</summary>
+    public Func<Task<string?>>? PickList { get; set; }
 
     public KeysPage(Engine engine) : base(engine)
     {
         Count.Value = 1;
         Control password = Ui.Column(4, Ui.Field("Length", _length), _lower, _upper, _digits, _symbols, _lookalikes, _each, _strength);
         Control pin = Ui.Field("Digits", _pin), bytes = Ui.Field("Bytes", _bytes);
+        Control own = Ui.Column(4, Ui.Button("ChooseList", "Choose word list…", () => _ = ChooseList()), _ownName,
+            Ui.Note("A UTF-8 text file with one word per line, with or without dice numbers."));
+        Control phrase = Ui.Column(8, Ui.Field("Word list", _language), own, Ui.Row(Ui.Field("Words", _words), Ui.Field("Between words", _separator)), _capitalise, _phraseStrength);
+        own.ShowWhen(_language, WordList.Languages.Length);
         password.ShowWhen(_kind, 0);
-        pin.ShowWhen(_kind, 1);
-        bytes.ShowWhen(_kind, 2, 3, 4);
+        phrase.ShowWhen(_kind, 1);
+        pin.ShowWhen(_kind, 2);
+        bytes.ShowWhen(_kind, 3, 4, 5);
+        _kind.SelectionChanged += (_, _) => UpdatePhrase();
+        foreach (var c in new[] { _language, _separator }) c.SelectionChanged += (_, _) => UpdatePhrase();
+        _capitalise.IsCheckedChanged += (_, _) => UpdatePhrase();
+        _words.ValueChanged += (_, _) => UpdatePhrase();
         void Update() => _strength.Text = $"Strength: {Rules().EntropyBits():F0} bits of entropy";
         foreach (var c in new[] { _lower, _upper, _digits, _symbols, _lookalikes, _each }) c.IsCheckedChanged += (_, _) => Update();
         _length.ValueChanged += (_, _) => Update();
         Update();
-        Layout("Keys & passwords", Ui.Column(12, Ui.Field("Kind", _kind), password, pin, bytes, Ui.Field("How many", Count),
+        Layout("Keys & passwords", Ui.Column(12, Ui.Field("Kind", _kind), password, phrase, pin, bytes, Ui.Field("How many", Count),
             Ui.Note("Nothing here is logged or saved unless you choose Save. Copied text stays on the clipboard.")));
     }
 
     private PasswordRules Rules() => new((int)(_length.Value ?? 0), _lower.On(), _upper.On(), _digits.On(), _symbols.On(), _lookalikes.On(), _each.On());
+
+    private PassphraseRules PhraseRules() => new((int)(_words.Value ?? 0), (WordSeparator)_separator.SelectedIndex, _capitalise.On());
+
+    private WordList List()
+    {
+        int i = _language.SelectedIndex;
+        if (i == WordList.Languages.Length) return _own ?? throw new SettingException("Choose a word list file first.");
+        if (!_lists.TryGetValue(i, out var list)) _lists[i] = list = WordList.Load(WordList.Languages[i].Code);
+        return list;
+    }
+
+    private void UpdatePhrase()
+    {
+        if (_kind.SelectedIndex != 1) return;
+        try
+        {
+            var (list, rules) = (List(), PhraseRules());
+            list.Check(rules);
+            _phraseStrength.Text = $"Strength: {list.EntropyBits(rules):F1} bits of entropy ({list.Words.Count:N0} words in the list)";
+        }
+        catch (SettingException e) { _phraseStrength.Text = e.Message; }
+    }
+
+    public async Task ChooseList()
+    {
+        Say(null);
+        string? path;
+        if (PickList is not null) path = await PickList();
+        else if (TopLevel.GetTopLevel(this) is { } top)
+        {
+            var files = await top.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+                { Title = "Choose a word list", FileTypeFilter = [new("Word lists") { Patterns = ["*.txt", "*.asc", "*.wordlist"] }, new("All files") { Patterns = ["*"] }] });
+            path = files.Count > 0 ? Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(files[0]) : null;
+        }
+        else return;
+        if (path is null) return;
+        try
+        {
+            _own = WordList.LoadFile(path);
+            _ownName.Text = Path.GetFileName(path);
+        }
+        catch (Exception e) when (e is SettingException or IOException or UnauthorizedAccessException) { Say(e.Message, error: true); }
+        UpdatePhrase();
+    }
 
     protected override Func<RandomReader, List<string>> Prepare()
     {
@@ -119,9 +181,10 @@ public sealed class KeysPage : ListPage
         switch (_kind.SelectedIndex)
         {
             case 0: { var rules = Rules(); return r => Keys.Passwords(r, rules, count); }
-            case 1: { int digits = _pin.Int("Digits"); return r => Keys.Pins(r, digits, count); }
-            case 5: return r => Keys.Uuids(r, count);
-            default: { var (n, format) = (_bytes.Int("Bytes"), (ByteFormat)(_kind.SelectedIndex - 2)); return r => Keys.Bytes(r, n, format, count); }
+            case 1: { var (list, rules) = (List(), PhraseRules()); list.Check(rules); return r => list.Passphrases(r, rules, count); }
+            case 2: { int digits = _pin.Int("Digits"); return r => Keys.Pins(r, digits, count); }
+            case 6: return r => Keys.Uuids(r, count);
+            default: { var (n, format) = (_bytes.Int("Bytes"), (ByteFormat)(_kind.SelectedIndex - 3)); return r => Keys.Bytes(r, n, format, count); }
         }
     }
 }
