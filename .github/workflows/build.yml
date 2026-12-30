@@ -25,3 +25,32 @@ jobs:
         with:
           name: InfNoiseNumbers-win-x64
           path: dist/
+
+  # Pushing a tag such as v1.2.0 or v1.2.0-beta.1 publishes the output tested above.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches the version
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "::error::Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: InfNoiseNumbers-win-x64
+          path: InfNoiseNumbers
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip="InfNoiseNumbers-${GITHUB_REF_NAME#v}-win-x64.zip"
+          zip -r "$zip" InfNoiseNumbers
+          sha256sum "$zip" > SHA256SUMS.txt
+          prerelease=()
+          case "$GITHUB_REF_NAME" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" "$zip" SHA256SUMS.txt --verify-tag \
+            --title "Infinite Noise Numbers ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md "${prerelease[@]}"

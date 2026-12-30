@@ -23,8 +23,9 @@ command-line tool (`infnoise-cli.exe`).
 
 ## Getting started
 
-1. Get the two `.exe` files. .NET does not need installing. To build them yourself, install the .NET 10
-   SDK and run `publish.sh` (in Git Bash on Windows).
+1. Download the zip from [Releases](https://github.com/MrCruello/infnoise-numbers/releases) and unzip it. .NET
+   does not need installing. To build the programs yourself, install the .NET 10 SDK and run `publish.sh`
+   (in Git Bash on Windows).
 2. Plug in the stick. Windows Update normally installs the FTDI driver. If the app says `ftd2xx.dll` is
    missing, get the [D2XX driver from FTDI](https://ftdichip.com/drivers/d2xx-drivers/).
 3. Open the **Device** tab and choose **Run self-test**.
