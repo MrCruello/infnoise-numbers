@@ -50,7 +50,13 @@ jobs:
           zip="InfNoiseNumbers-${GITHUB_REF_NAME#v}-win-x64.zip"
           zip -r "$zip" InfNoiseNumbers
           sha256sum "$zip" > SHA256SUMS.txt
-          prerelease=()
-          case "$GITHUB_REF_NAME" in *-*) prerelease=(--prerelease) ;; esac
-          gh release create "$GITHUB_REF_NAME" "$zip" SHA256SUMS.txt --verify-tag \
-            --title "Infinite Noise Numbers ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md "${prerelease[@]}"
+          case "$GITHUB_REF_NAME" in *-*) pre=true ;; *) pre=false ;; esac
+          title="Infinite Noise Numbers ${GITHUB_REF_NAME#v}"
+          # A tag made on GitHub's own release page already has a release; a pushed tag does not.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$zip" SHA256SUMS.txt
+            gh release edit "$GITHUB_REF_NAME" --title "$title" --notes-file docs/release-notes.md --prerelease=$pre
+          else
+            gh release create "$GITHUB_REF_NAME" "$zip" SHA256SUMS.txt --verify-tag \
+              --title "$title" --notes-file docs/release-notes.md --prerelease=$pre
+          fi
