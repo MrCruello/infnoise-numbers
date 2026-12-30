@@ -6,7 +6,8 @@ command-line tool (`infnoise-cli.exe`) and an optional [web interface](docs/web-
 
 ![Integers tab](docs/integers.png)
 
-> **Status:** the self-test has passed on a real stick on Windows. The automated tests use a simulated stick,
+> **Status:** the self-test has passed on a real stick on Windows, both in the app and through the Windows
+> service. The automated tests use a simulated stick,
 > and compare the health check and Keccak with the upstream C code. Run the self-test on your own stick first.
 
 ## What it makes

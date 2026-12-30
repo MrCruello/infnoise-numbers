@@ -8,7 +8,7 @@ The self-test has passed on a real stick. Sticks and PCs vary, so run it on your
 - Diceware passphrases in English, French, German, Spanish, Italian, Portuguese and Catalan, or from your own list.
 - An optional [web interface](https://github.com/MrCruello/infnoise-numbers/blob/main/docs/web-interface.md) for
   use behind your own reverse proxy, also as a Windows service. It is off by default and has no sign-in of its own.
-  It has been tested as a service with simulated data, not yet with a real stick.
+  The self-test has passed on a real stick when run through the service.
 
 **To start**
 
