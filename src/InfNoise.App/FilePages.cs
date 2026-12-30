@@ -13,7 +13,7 @@ namespace InfNoise.App;
 public sealed class NoisePage : Page
 {
     private readonly NumericUpDown _hours = Ui.Number("Hours", 0, 0, 24, 105), _minutes = Ui.Number("Minutes", 0, 0, 59, 105), _seconds = Ui.Number("Seconds", 30, 0, 59, 105);
-    private readonly ComboBox _format = Ui.Choice("Format", ["WAV (exact samples)", "MP3 (smaller, lossy)"]), _rate = Ui.Choice("Rate", [], width: 150),
+    private readonly ComboBox _format = Ui.Choice("Format", ["WAV (exact samples)", "FLAC (exact samples)", "MP3 (smaller, lossy)"]), _rate = Ui.Choice("Rate", [], width: 150),
         _channels = Ui.Choice("Channels", ["Mono", "Stereo"], width: 150), _shape = Ui.Choice("Shape", ["Uniform", "Gaussian"], width: 150),
         _kbps = Ui.Choice("Kbps", NoiseSettings.Mp3Bitrates.Select(b => $"{b} kbps"), 2, 150),
         _mode = Ui.Choice("Mode", ["True random (slower)", "Fast (hardware-seeded)"]);
@@ -25,7 +25,7 @@ public sealed class NoisePage : Page
         FillRates();
         _format.SelectionChanged += (_, _) => FillRates();
         Control kbps = Ui.Field("Bitrate", _kbps);
-        kbps.ShowWhen(_format, 1);
+        kbps.ShowWhen(_format, (int)NoiseFormat.Mp3);
         foreach (var n in new[] { _hours, _minutes, _seconds }) n.ValueChanged += (_, _) => Update();
         foreach (var c in new[] { _format, _rate, _channels, _shape, _kbps, _mode }) c.SelectionChanged += (_, _) => Update();
         _volume.ValueChanged += (_, _) => { _volumeLabel.Text = $"{_volume.Value:F0}%"; Update(); };
@@ -38,11 +38,11 @@ public sealed class NoisePage : Page
         Update();
     }
 
-    private bool Mp3 => _format.SelectedIndex == 1;
+    private NoiseFormat Kind => (NoiseFormat)_format.SelectedIndex;
 
     private void FillRates()
     {
-        int[] rates = Mp3 ? NoiseSettings.Mp3SampleRates : NoiseSettings.SampleRates;
+        int[] rates = Kind == NoiseFormat.Mp3 ? NoiseSettings.Mp3SampleRates : NoiseSettings.SampleRates;
         int keep = Array.IndexOf(rates, SampleRate);
         _rate.ItemsSource = rates.Select(r => $"{r} Hz").ToList();
         _rate.SelectedIndex = keep >= 0 ? keep : Array.IndexOf(rates, 44100);
@@ -52,7 +52,7 @@ public sealed class NoisePage : Page
 
     private NoiseSettings Settings() => new(
         new TimeSpan((int)(_hours.Value ?? 0), (int)(_minutes.Value ?? 0), (int)(_seconds.Value ?? 0)), SampleRate, _channels.SelectedIndex + 1,
-        Math.Round(_volume.Value) / 100, (NoiseShape)_shape.SelectedIndex, Mp3, NoiseSettings.Mp3Bitrates[Math.Max(0, _kbps.SelectedIndex)]);
+        Math.Round(_volume.Value) / 100, (NoiseShape)_shape.SelectedIndex, Kind, NoiseSettings.Mp3Bitrates[Math.Max(0, _kbps.SelectedIndex)]);
 
     private void Update()
     {
@@ -61,13 +61,18 @@ public sealed class NoisePage : Page
         catch (SettingException e) { (_estimate.Text, _details.Text) = (e.Message, ""); return; }
         bool fast = _mode.SelectedIndex == 1;
         double speed = Engine is { Demo: false, Session: { } session } ? session.EntropyBitsPerSecond : 0;
-        long size = s.Mp3 ? (long)(s.Length.TotalSeconds * s.Mp3Kbps * 125) : s.WavBytes;
+        long size = s.Format == NoiseFormat.Mp3 ? (long)(s.Length.TotalSeconds * s.Mp3Kbps * 125) : s.WavBytes;
         _estimate.Text = fast ? "Takes a small fraction of the playing time" : $"Takes about {Friendly(WhiteNoise.Estimate(s, speed))} to generate";
-        _details.Text = $"{Friendly(s.Length)} of audio, about {size / 1e6:N1} MB.\n\n"
+        _details.Text = $"{Friendly(s.Length)} of audio, {(s.Format == NoiseFormat.Flac ? "up to about" : "about")} {size / 1e6:N1} MB.\n\n"
             + (fast ? "Fast mode stretches the stick's entropy with Keccak. It sounds identical, but it is hardware-seeded, not true random."
                 : $"Every sample comes from measured entropy. {(speed > 0 ? "The time is based on this stick's measured speed." : "The time assumes a typical stick (259,000 bits/s).")}")
             + (Engine.Demo ? "\n\nDemo mode uses simulated data and isn't limited by the stick's speed." : "")
-            + (s.Mp3 ? "\n\nMP3 discards detail, so it won't keep the exact random samples. Use WAV if that matters." : "")
+            + s.Format switch
+            {
+                NoiseFormat.Mp3 => "\n\nMP3 discards detail, so it won't keep the exact random samples. Use WAV or FLAC if that matters.",
+                NoiseFormat.Flac => "\n\nFLAC keeps every sample exactly, but random noise hardly compresses, so expect a file nearly as large as WAV.",
+                _ => "",
+            }
             + "\n\nWhite noise is louder than it looks. Start playback at a low volume.";
     }
 
@@ -79,8 +84,9 @@ public sealed class NoisePage : Page
         var s = Settings();
         s.Validate();
         bool fast = _mode.SelectedIndex == 1, demo = Engine.Demo;
-        if (await AskPath(s.Mp3 ? "white-noise.mp3" : "white-noise.wav", s.Mp3 ? ("MP3 audio", "mp3") : ("WAV audio", "wav")) is not string path) return;
-        path = ResultWriter.OutputPath(Path.ChangeExtension(path, s.Mp3 ? ".mp3" : ".wav"), demo);
+        string extension = s.Format.ToString().ToLowerInvariant();
+        if (await AskPath("white-noise." + extension, (s.Format.ToString().ToUpperInvariant() + " audio", extension)) is not string path) return;
+        path = ResultWriter.OutputPath(Path.ChangeExtension(path, extension), demo);
         var bar = Progress();
         var clock = Stopwatch.StartNew();
         var progress = new Relay(p =>

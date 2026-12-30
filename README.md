@@ -18,7 +18,7 @@ command-line tool (`infnoise-cli.exe`).
 | Games | Dice (`3d6+2`), coins, cards, lottery draws |
 | Keys | Passwords, PINs, hex/Base64/binary bytes, UUIDs |
 | Primes | Primes and integers up to 4096 bits |
-| White noise | WAV or MP3 of a chosen length |
+| White noise | WAV, FLAC or MP3 of a chosen length |
 | One-time pad | Matching OUT and IN booklets, as PDF or text |
 
 ## Getting started
@@ -40,7 +40,9 @@ simulated and are marked as such in the window, in file names, in text files and
 A stick yields about 259,000 bits of entropy per second, so true random audio takes longer to make than to
 play: about 2 min 45 s for a minute of 44.1 kHz mono, and twice that for stereo. The app shows an estimate
 first. **Fast** mode stretches the entropy with Keccak. It sounds the same, but it is hardware-seeded rather
-than true random. MP3 is lossy, so only WAV keeps the exact samples.
+than true random. WAV and FLAC keep the
+exact samples; MP3 is lossy. Random noise hardly compresses, so FLAC files are nearly as large as WAV, but
+they carry a checksum and have no 4 GB limit.
 
 ## One-time pads
 

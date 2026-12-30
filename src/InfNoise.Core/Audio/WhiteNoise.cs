@@ -8,10 +8,11 @@ using InfNoise.Core.Generators;
 namespace InfNoise.Core.Audio;
 
 public enum NoiseShape { Uniform, Gaussian }
+public enum NoiseFormat { Wav, Flac, Mp3 }
 
 /// <param name="Volume">Peak level, from just above 0 to 1.</param>
 public sealed record NoiseSettings(TimeSpan Length, int SampleRate = 44100, int Channels = 1, double Volume = 0.5,
-    NoiseShape Shape = NoiseShape.Uniform, bool Mp3 = false, int Mp3Kbps = 192)
+    NoiseShape Shape = NoiseShape.Uniform, NoiseFormat Format = NoiseFormat.Wav, int Mp3Kbps = 192)
 {
     public static readonly int[] SampleRates = [8000, 11025, 16000, 22050, 32000, 44100, 48000, 88200, 96000];
     public static readonly int[] Mp3SampleRates = [32000, 44100, 48000];
@@ -29,9 +30,9 @@ public sealed record NoiseSettings(TimeSpan Length, int SampleRate = 44100, int 
         if (!SampleRates.Contains(SampleRate)) throw new SettingException($"Sample rate must be one of {string.Join(", ", SampleRates)} Hz.");
         if (Channels is not (1 or 2)) throw new SettingException("Channels must be 1 or 2.");
         if (!(Volume > 0 && Volume <= 1)) throw new SettingException("Volume must be above 0% and at most 100%.");
-        if (Mp3 && !Mp3SampleRates.Contains(SampleRate)) throw new SettingException("For MP3, use 32000, 44100 or 48000 Hz. WAV supports every rate.");
-        if (Mp3 && !Mp3Bitrates.Contains(Mp3Kbps)) throw new SettingException($"MP3 bitrate must be one of {string.Join(", ", Mp3Bitrates)} kbps.");
-        if (!Mp3 && WavBytes > uint.MaxValue) throw new SettingException("That would exceed the 4 GB limit of a WAV file. Use a shorter length or lower rate.");
+        if (Format == NoiseFormat.Mp3 && !Mp3SampleRates.Contains(SampleRate)) throw new SettingException("For MP3, use 32000, 44100 or 48000 Hz. WAV and FLAC support every rate.");
+        if (Format == NoiseFormat.Mp3 && !Mp3Bitrates.Contains(Mp3Kbps)) throw new SettingException($"MP3 bitrate must be one of {string.Join(", ", Mp3Bitrates)} kbps.");
+        if (Format == NoiseFormat.Wav && WavBytes > uint.MaxValue) throw new SettingException("That would exceed the 4 GB limit of a WAV file. Use FLAC, a shorter length or a lower rate.");
     }
 }
 
@@ -52,8 +53,12 @@ public static class WhiteNoise
         {
             using (var file = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
             {
-                if (s.Mp3) WriteMp3(source, s, file, progress, ct);
-                else WriteWav(source, s, file, progress, ct);
+                switch (s.Format)
+                {
+                    case NoiseFormat.Mp3: WriteMp3(source, s, file, progress, ct); break;
+                    case NoiseFormat.Flac: WriteFlac(source, s, file, progress, ct); break;
+                    default: WriteWav(source, s, file, progress, ct); break;
+                }
             }
             File.Move(part, path, overwrite: true);
         }
@@ -74,6 +79,13 @@ public static class WhiteNoise
             w.Write((short)(s.Channels * 2)); w.Write((short)16); w.Write("data"u8); w.Write(dataBytes);
         }
         foreach (byte[] pcm in Samples(source, s, s.Frames, progress, ct)) file.Write(pcm);
+    }
+
+    private static void WriteFlac(IRandomSource source, NoiseSettings s, Stream file, IProgress<double>? progress, CancellationToken ct)
+    {
+        using var flac = new FlacWriter(file, s.SampleRate, s.Channels);
+        foreach (byte[] pcm in Samples(source, s, s.Frames, progress, ct)) flac.Write(pcm);
+        flac.Finish();
     }
 
     private static void WriteMp3(IRandomSource source, NoiseSettings s, Stream file, IProgress<double>? progress, CancellationToken ct)

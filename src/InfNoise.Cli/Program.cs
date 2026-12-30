@@ -31,7 +31,7 @@ internal static class Program
           pin       --length 6
           uuid
           prime     --bits 256 [--integer] [--hex]
-          noise     --length 00:01:00 --out noise.wav|noise.mp3 [--rate 44100] [--stereo]
+          noise     --length 00:01:00 --out noise.wav|.flac|.mp3 [--rate 44100] [--stereo]
                     [--volume 50] [--shape uniform|gaussian] [--kbps 192] [--fast]
           otp       --out pad.pdf|pad.txt [--pages 50] [--charset letters|digits|hex]
                     [--groups 5] [--lines 10] [--paper a4|letter] [--booklet|--single]
@@ -108,10 +108,10 @@ internal static class Program
 
             case "noise":
             {
-                if (path is null) throw new SettingException("--out is required, ending in .wav or .mp3.");
-                bool mp3 = Path.GetExtension(path).ToLowerInvariant() switch { ".mp3" => true, ".wav" => false, _ => throw new SettingException("--out must end in .wav or .mp3.") };
+                if (path is null) throw new SettingException("--out is required, ending in .wav, .flac or .mp3.");
+                var kind = Path.GetExtension(path).ToLowerInvariant() switch { ".mp3" => NoiseFormat.Mp3, ".flac" => NoiseFormat.Flac, ".wav" => NoiseFormat.Wav, _ => throw new SettingException("--out must end in .wav, .flac or .mp3.") };
                 var settings = new NoiseSettings(o.Time("length"), o.Int("rate", 44100), o.Flag("stereo") ? 2 : 1, o.Double("volume", 50) / 100,
-                    o.Choice("shape", NoiseShape.Uniform), mp3, mp3 ? o.Int("kbps", 192) : 192);
+                    o.Choice("shape", NoiseShape.Uniform), kind, kind == NoiseFormat.Mp3 ? o.Int("kbps", 192) : 192);
                 bool fast = o.Flag("fast");
                 settings.Validate();
                 using var session = Open();

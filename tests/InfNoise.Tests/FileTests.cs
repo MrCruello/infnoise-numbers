@@ -62,7 +62,7 @@ public sealed class FileTests : IDisposable
     [InlineData(1, 44100, 192)] [InlineData(2, 48000, 320)] [InlineData(2, 32000, 128)]
     public void Mp3_has_the_right_number_of_frames(int channels, int rate, int kbps)
     {
-        WhiteNoise.Write(new SeededSource(3), new(TimeSpan.FromSeconds(3), rate, channels, Mp3: true, Mp3Kbps: kbps), At("n.mp3"));
+        WhiteNoise.Write(new SeededSource(3), new(TimeSpan.FromSeconds(3), rate, channels, Format: NoiseFormat.Mp3, Mp3Kbps: kbps), At("n.mp3"));
         byte[] b = File.ReadAllBytes(At("n.mp3"));
         int at = 0, frames = 0;
         while (at + 4 <= b.Length)
@@ -75,6 +75,21 @@ public sealed class FileTests : IDisposable
             frames++;
         }
         Assert.InRange(frames * 1152.0 / rate, 3.0, 3.12);
+    }
+
+    [Theory]
+    [InlineData(1, 44100, 0.5, NoiseShape.Uniform, 4096)] [InlineData(2, 44100, 0.5, NoiseShape.Gaussian, 4097)] [InlineData(1, 11025, 1, NoiseShape.Uniform, 9000)]
+    [InlineData(2, 96000, 0.01, NoiseShape.Uniform, 8191)] [InlineData(1, 8000, 0.00001, NoiseShape.Uniform, 5000)] [InlineData(2, 48000, 1, NoiseShape.Gaussian, 1)]
+    [InlineData(1, 88200, 0.5, NoiseShape.Uniform, 600_000)]
+    public void Flac_decodes_to_exactly_the_wav_samples(int channels, int rate, double volume, NoiseShape shape, int frames)
+    {
+        var s = new NoiseSettings(TimeSpan.FromTicks((long)Math.Ceiling(frames * 1e7 / rate)), rate, channels, volume, shape);
+        Assert.Equal(frames, s.Frames);
+        WhiteNoise.Write(new SeededSource(6), s, At("n.wav"));
+        WhiteNoise.Write(new SeededSource(6), s with { Format = NoiseFormat.Flac }, At("n.flac"));
+        byte[] wav = File.ReadAllBytes(At("n.wav"));
+        Assert.Equal(wav[44..], FlacReader.Decode(File.ReadAllBytes(At("n.flac")), rate, channels, frames));
+        Assert.True(new FileInfo(At("n.flac")).Length < wav.Length + 100 + (frames / 4096 + 1) * 24);
     }
 
     [Fact]
@@ -97,8 +112,9 @@ public sealed class FileTests : IDisposable
         Assert.InRange(WhiteNoise.Estimate(minute, 0).TotalSeconds, 160, 167);
         Assert.InRange(WhiteNoise.Estimate(minute with { Channels = 2 }, 0).TotalSeconds, 320, 334);
         foreach (var bad in new[] { minute with { Length = TimeSpan.Zero }, minute with { Volume = 0 }, minute with { Channels = 3 },
-            minute with { SampleRate = 96000, Mp3 = true }, minute with { Length = TimeSpan.FromHours(24), SampleRate = 96000, Channels = 2 } })
+            minute with { SampleRate = 96000, Format = NoiseFormat.Mp3 }, minute with { Length = TimeSpan.FromHours(24), SampleRate = 96000, Channels = 2 } })
             Assert.Throws<SettingException>(bad.Validate);
+        (minute with { Length = TimeSpan.FromHours(24), SampleRate = 96000, Channels = 2, Format = NoiseFormat.Flac }).Validate();
     }
 
     [Theory]

@@ -138,6 +138,9 @@ public sealed class WindowTests(HeadlessFixture fixture) : IClassFixture<Headles
         Assert.Equal(44 + 2 * 44100 * 2, new FileInfo(Path.Combine(_dir, "DEMO-white-noise.wav")).Length);
         Get<ComboBox>(noise, "Format").SelectedIndex = 1;
         await noise.Start();
+        Assert.Equal("fLaC"u8.ToArray(), File.ReadAllBytes(Path.Combine(_dir, "DEMO-white-noise.flac"))[..4]);
+        Get<ComboBox>(noise, "Format").SelectedIndex = 2;
+        await noise.Start();
         Assert.True(File.Exists(Path.Combine(_dir, "DEMO-white-noise.mp3")), Message(noise));
 
         var pad = Tab(w, 6);
@@ -206,6 +209,7 @@ public sealed class WindowTests(HeadlessFixture fixture) : IClassFixture<Headles
         {
             var page = Tab(w, i);
             if (i == 2) Get<ComboBox>(page, "Game").SelectedIndex = 3;
+            if (i == 5) Get<ComboBox>(page, "Format").SelectedIndex = 1;
             if (i is not (5 or 6)) await page.Start();
             Save($"{i}.png");
         }

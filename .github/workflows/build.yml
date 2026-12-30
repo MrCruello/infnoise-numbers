@@ -21,6 +21,7 @@ jobs:
           dist/infnoise-cli.exe selftest --demo
           dist/infnoise-cli.exe otp --demo --pages 8 --out pad.pdf
           dist/infnoise-cli.exe noise --demo --length 0:0:5 --out noise.mp3
+          dist/infnoise-cli.exe noise --demo --length 0:0:5 --stereo --out noise.flac
       - uses: actions/upload-artifact@v4
         with:
           name: InfNoiseNumbers-win-x64

@@ -1,4 +1,4 @@
-Random numbers, passwords, keys, primes, white noise (WAV/MP3) and printable one-time-pad booklets from an
+Random numbers, passwords, keys, primes, white noise (WAV/FLAC/MP3) and printable one-time-pad booklets from an
 Infinite Noise TRNG USB stick, for 64-bit Windows.
 
 > **Beta: not yet confirmed on a real stick.** The tests use a simulated stick, and compare the health check
