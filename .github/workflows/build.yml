@@ -54,7 +54,17 @@ jobs:
           Check ($LASTEXITCODE -eq 1) 'install on a used port fails'
           $l.Stop()
           Check (-not (Get-Service InfNoiseWeb -ErrorAction SilentlyContinue)) 'and leaves nothing'
+          Check (-not (Test-Path "$env:ProgramFiles/InfNoiseNumbers")) 'not even a folder'
           exit 0
+      - name: Open the window
+        shell: pwsh
+        run: |
+          $p = Start-Process ./dist/InfNoiseNumbers.exe -PassThru
+          for ($i = 0; $i -lt 30 -and -not $p.MainWindowTitle; $i++) { Start-Sleep 1; $p.Refresh() }
+          if ($p.HasExited -or $p.MainWindowTitle -ne 'Infinite Noise Numbers') { throw "FAILED: window title '$($p.MainWindowTitle)', exited: $($p.HasExited)" }
+          "ok: window opened"
+          Stop-Process $p
+          Get-ChildItem dist/*.exe | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
         with:
           name: InfNoiseNumbers-win-x64

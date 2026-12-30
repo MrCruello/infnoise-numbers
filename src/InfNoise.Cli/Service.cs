@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Runtime.Versioning;
 using System.ServiceProcess;
 using System.Text.Json;
@@ -28,6 +30,13 @@ internal static partial class Service
         if (!Path.GetFileName(source).Equals("infnoise-cli.exe", StringComparison.OrdinalIgnoreCase)) throw new SettingException("Run this from infnoise-cli.exe.");
         if (File.Exists(Program) && !Path.GetFullPath(source).Equals(Program, StringComparison.OrdinalIgnoreCase))
             throw new SettingException($"{Program} already exists, but not as part of an installed service. Check it, remove it, and try again.");
+
+        try
+        {
+            using var port = new TcpListener(IPAddress.Loopback, web.Port) { ExclusiveAddressUse = true };
+            port.Start();
+        }
+        catch (SocketException) { throw new IOException($"Port {web.Port} is already in use or not allowed. Choose another one."); }
 
         string command = $"\"{Program}\" serve --port {web.Port}" + (web.PublicUrl is null ? "" : $" --public-url {web.PublicUrl.AbsoluteUri}")
             + (serial is null ? "" : $" \"--serial={serial}\"") + (demo ? " --demo" : "");
